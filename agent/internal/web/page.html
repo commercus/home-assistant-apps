@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printstudio-agent</title>
+<style>
+  :root { color-scheme: light dark; --accent: #FF5A1F; --line: #8884; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; padding: 1.5rem; max-width: 60rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+  h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; }
+  section { border: 1px solid var(--line); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  label { display: block; margin: .5rem 0 .2rem; font-weight: 600; }
+  input { font: inherit; padding: .4rem .5rem; width: 100%; max-width: 24rem; box-sizing: border-box; }
+  button { font: inherit; padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--accent);
+           background: var(--accent); color: #fff; cursor: pointer; margin-top: .75rem; }
+  button.quiet { background: none; color: inherit; border-color: var(--line); margin: 0; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .ok { border-color: #2a8a4a; } .error { border-color: #c0392b; }
+  .muted { opacity: .7; font-size: .9em; }
+  .tray { display: inline-block; width: .9rem; height: .9rem; border-radius: 50%; border: 1px solid var(--line);
+          vertical-align: middle; margin-right: .15rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1rem; }
+</style>
+</head>
+<body>
+<h1>Printstudio-agent</h1>
+
+{{if .Flash}}<section class="ok">{{.Flash}}</section>{{end}}
+{{if .Error}}<section class="error">{{.Error}}</section>{{end}}
+
+<section>
+{{if .Status.Paired}}
+  <p>Gekoppeld met <strong>{{.Status.Server}}</strong> als <strong>{{.Status.Name}}</strong>.
+  Laatste contact: {{since .Status.LastSync}}.</p>
+  {{if .Status.LastErr}}<p class="muted">Laatste fout: {{.Status.LastErr}}</p>{{end}}
+  <form method="post" action="unpair" onsubmit="return confirm('De agent ontkoppelen? Lopende prints gaan door, maar Printstudio hoort er niets meer van.')">
+    <button class="quiet">Ontkoppelen</button>
+  </form>
+{{else}}
+  <p>Koppel deze agent aan je winkel: open Printstudio, ga naar <strong>Printers</strong>, kies
+  <strong>Agent koppelen</strong> en vul hieronder de code in die je daar krijgt.</p>
+  <form method="post" action="pair">
+    <label for="code">Koppelcode</label>
+    <input id="code" name="code" autocomplete="off" required placeholder="ABCD-EFGH">
+    <label for="server">Adres van Printstudio</label>
+    <input id="server" name="server" value="{{.Status.Server}}" required>
+    <button>Koppelen</button>
+  </form>
+{{end}}
+</section>
+
+<h2>Printers</h2>
+<div id="printers">{{template "printers" .}}</div>
+
+{{if .Found}}
+<h2>Gevonden op het netwerk</h2>
+<section>
+  <table>
+    <tr><th>Naam</th><th>Model</th><th>Serienummer</th><th>IP-adres</th><th></th></tr>
+    {{range .Found}}
+    <tr><td>{{.Name}}</td><td>{{.Model}}</td><td>{{.Serial}}</td><td>{{.Host}}</td>
+      <td><a href="./?serial={{.Serial}}&amp;host={{.Host}}&amp;model={{.Model}}&amp;name={{.Name}}#add">Toevoegen</a></td></tr>
+    {{end}}
+  </table>
+</section>
+{{end}}
+
+<h2 id="add">Printer toevoegen</h2>
+<section>
+  <p class="muted">Bambu Lab: zet op de printer <strong>LAN-only</strong> en <strong>Developer Mode</strong> aan
+  (Instellingen › Netwerk). Daar staan ook het IP-adres en de toegangscode; het serienummer staat onder
+  Instellingen › Apparaat. De toegangscode blijft op dit apparaat.</p>
+  <form method="post" action="printers">
+    <div class="grid">
+      <div><label for="name">Naam</label><input id="name" name="name" value="{{.Add.Name}}" placeholder="X2D werkplaats"></div>
+      <div><label for="host">IP-adres</label><input id="host" name="host" value="{{.Add.Host}}" required placeholder="192.168.1.50"></div>
+      <div><label for="serial">Serienummer</label><input id="serial" name="serial" value="{{.Add.Serial}}" required></div>
+      <div><label for="accessCode">Toegangscode</label><input id="accessCode" name="accessCode" required autocomplete="off"></div>
+      <div><label for="model">Modelcode <span class="muted">(optioneel)</span></label><input id="model" name="model" value="{{.Add.Model}}" placeholder="C12"></div>
+    </div>
+    <button>Toevoegen</button>
+  </form>
+</section>
+
+<p class="muted">Versie {{.Version}}</p>
+
+<script>
+  // The printers' state, every few seconds, without reloading the forms.
+  setInterval(async () => {
+    try {
+      const response = await fetch("printers", { cache: "no-store" });
+      if (response.ok) document.getElementById("printers").innerHTML = await response.text();
+    } catch (e) { /* the next one */ }
+  }, 5000);
+</script>
+</body>
+</html>
+{{define "printers"}}
+{{if .Status.Printers}}
+<section>
+  <table>
+    <tr><th>Printer</th><th>Status</th><th>Spoelen</th><th></th></tr>
+    {{range .Status.Printers}}
+    <tr>
+      <td><strong>{{.Name}}</strong><br><span class="muted">{{.Serial}} · {{.Host}}{{if .Model}} · {{.Model}}{{end}}</span></td>
+      <td>{{stateText (print .State)}}{{if .Progress}} · {{.Progress}}%{{end}}{{if .RemainingMinutes}} · nog {{.RemainingMinutes}} min{{end}}
+        {{if .Job}}<br><span class="muted">Printstudio-werk {{.Job}}</span>{{end}}
+        {{if .Error}}<br><span class="muted">{{.Error}}</span>{{end}}</td>
+      <td>{{range .Trays}}<span class="tray" style="background: {{.Colour}}" title="{{.Type}} {{.Colour}}{{if .Remaining}} · {{.Remaining}}%{{end}}"></span>{{end}}</td>
+      <td><form method="post" action="printers/remove" onsubmit="return confirm('Deze printer verwijderen?')">
+        <input type="hidden" name="serial" value="{{.Serial}}"><button class="quiet">Verwijderen</button></form></td>
+    </tr>
+    {{end}}
+  </table>
+</section>
+{{else}}
+<section><p>Nog geen printers. Voeg er hieronder een toe.</p></section>
+{{end}}
+{{end}}

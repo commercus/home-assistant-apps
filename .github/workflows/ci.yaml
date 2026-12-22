@@ -1,0 +1,78 @@
+# Tests every change; on main, builds and publishes the Printstudio agent's image when
+# printstudio-agent/config.yaml names a version that is not published yet.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/commercus/printstudio-agent
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: agent/go.mod
+          cache-dependency-path: agent/go.sum
+      - name: Vet and test
+        working-directory: agent
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "not gofmt'ed" >&2; exit 1; }
+          go vet ./...
+          go test -race ./...
+      - name: The app's image matches its version
+        run: |
+          grep -qx 'image: ghcr.io/commercus/printstudio-agent' printstudio-agent/config.yaml
+          grep -qE '^version: "[0-9]+\.[0-9]+\.[0-9]+"$' printstudio-agent/config.yaml
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign's keyless signature
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version
+        id: version
+        run: |
+          version=$(sed -nE 's/^version: "([0-9.]+)"$/\1/p' printstudio-agent/config.yaml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ] && docker manifest inspect "$IMAGE:$version" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "$IMAGE:$version is published already; raise the version to release" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "publish=$([ "$GITHUB_EVENT_NAME" = push ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: steps.version.outputs.publish == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: agent
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+          push: ${{ steps.version.outputs.publish == 'true' }}
+          provenance: mode=max
+          sbom: true
+      - if: steps.version.outputs.publish == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign
+        if: steps.version.outputs.publish == 'true'
+        run: cosign sign --yes "$IMAGE@${{ steps.build.outputs.digest }}"
