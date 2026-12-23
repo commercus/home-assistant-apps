@@ -17,6 +17,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/textproto"
 	"path"
 	"strconv"
 	"strings"
@@ -238,6 +239,10 @@ func (p *Printer) Start(ctx context.Context, job driver.Print) error {
 	if err != nil {
 		return err
 	}
+	if answer != nil && strings.Contains(strings.ToLower(answer.Reason), "verify failed") {
+		return errors.New("de printer weigert opdrachten van andere software dan Bambu Studio. Zet op de " +
+			"printer LAN-only en Developer Mode aan (Instellingen › Netwerk)")
+	}
 	if answer != nil && !strings.EqualFold(answer.Result, "success") && answer.Result != "" {
 		return fmt.Errorf("de printer weigerde het printwerk: %s %s", answer.Result, answer.Reason)
 	}
@@ -332,10 +337,29 @@ func (p *Printer) upload(ctx context.Context, job driver.Print) (url, sum string
 		return "ftp:///" + name, sum, nil
 	}
 	p.log.Info("the printer refused the file at its root, trying cache/", "error", rootErr)
+	// A drive the printer has not used yet has no cache/; the answer for one that is there does not matter.
+	_ = conn.MakeDir("cache")
 	if err := conn.Stor("cache/"+name, bytes.NewReader(raw)); err != nil {
+		if notStored(rootErr) && notStored(err) {
+			p.log.Warn("the printer has nowhere to store the file", "root", rootErr, "cache", err)
+			return "", "", errNoStorage
+		}
 		return "", "", fmt.Errorf("het bestand naar de printer sturen: %w", errors.Join(rootErr, err))
 	}
 	return "file:///sdcard/cache/" + name, sum, nil
+}
+
+// errNoStorage: the printer's FTPS server gives only its external storage. The H2, X2 and P2S series keep
+// Bambu Studio's prints in their internal memory, which it does not show, so without a USB drive every
+// file is refused.
+var errNoStorage = errors.New("de printer kan het bestand niet opslaan. Steek een USB-stick in de printer " +
+	"(een microSD-kaart bij de A1, P1 en X1). Zit die er al in, controleer dan of hij vol is en zet de " +
+	"printer uit en aan")
+
+// notStored tells whether the printer answered that it could not create the file (FTP 553).
+func notStored(err error) bool {
+	var answer *textproto.Error
+	return errors.As(err, &answer) && answer.Code == ftp.StatusBadFileName
 }
 
 // mappings is a print's slots (by filament, -1 for one it does not use) as the printer wants them:

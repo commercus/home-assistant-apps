@@ -114,6 +114,35 @@ func TestStartFallsBackToCache(t *testing.T) {
 	}
 }
 
+func TestStartWithoutADrive(t *testing.T) {
+	fake := newFakePrinter(t, "20P90A000000005", "12345678")
+	fake.noDrive = true
+	p := Connect(fake.config())
+	defer p.Close()
+	eventually(t, "the printer", func() bool { return p.Status().State == driver.Idle })
+
+	err := p.Start(context.Background(), driver.Print{Name: "a.gcode.3mf", File: strings.NewReader("x"), Plate: 1})
+	if err == nil || !strings.Contains(err.Error(), "USB-stick") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(fake.sent()) != 0 {
+		t.Fatal("told to print a file it does not have")
+	}
+}
+
+func TestStartWithoutDeveloperMode(t *testing.T) {
+	fake := newFakePrinter(t, "20P90A000000006", "12345678")
+	fake.ack, fake.reason = "failed", "mqtt message verify failed"
+	p := Connect(fake.config())
+	defer p.Close()
+	eventually(t, "the printer", func() bool { return p.Status().State == driver.Idle })
+
+	err := p.Start(context.Background(), driver.Print{Name: "a.gcode.3mf", File: strings.NewReader("x"), Plate: 1})
+	if err == nil || !strings.Contains(err.Error(), "Developer Mode") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestRefusedPrint(t *testing.T) {
 	fake := newFakePrinter(t, "01P00A000000004", "12345678")
 	fake.ack = "fail"
