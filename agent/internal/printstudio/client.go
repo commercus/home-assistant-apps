@@ -22,6 +22,8 @@ type Tray struct {
 	Type      string `json:"type"`
 	Colour    string `json:"colour"`
 	Remaining *int   `json:"remaining,omitempty"`
+	// Nozzle is the nozzle the spool feeds, by the printer's own number; absent when not known.
+	Nozzle *int `json:"nozzle,omitempty"`
 }
 
 // PrinterReport is a printer as it is now.

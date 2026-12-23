@@ -22,12 +22,14 @@ const (
 )
 
 // Tray is a spool the printer has. Slot is numbered as Bambu's ams_mapping numbers them: AMS unit × 4 +
-// tray, from 0; 254 for the external spool. Colour is #RRGGBB.
+// tray, from 0; 254 (and 255 on a printer with two nozzles) for the external spool. Colour is #RRGGBB.
+// Nozzle is the nozzle it feeds, by the printer's own number; nil when not known.
 type Tray struct {
 	Slot      int    `json:"slot"`
 	Type      string `json:"type"`
 	Colour    string `json:"colour"`
 	Remaining *int   `json:"remaining,omitempty"`
+	Nozzle    *int   `json:"nozzle,omitempty"`
 }
 
 // Status is a printer as it is now.

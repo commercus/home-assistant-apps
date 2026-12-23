@@ -45,7 +45,7 @@ Dezelfde agent draait ook los, met Docker:
 
 ```bash
 docker run -d --name printstudio-agent --network host -v printstudio-agent:/data \
-  ghcr.io/commercus/printstudio-agent:0.1.0
+  ghcr.io/commercus/printstudio-agent:0.2.0
 ```
 
 Zijn pagina staat dan op `http://127.0.0.1:8099`, alleen op die computer zelf. Wil je hem vanaf een
