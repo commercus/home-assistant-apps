@@ -192,6 +192,12 @@ func (p *Printer) Status() driver.Status {
 	return p.last.status()
 }
 
+func (p *Printer) twoNozzles() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.last.twoNozzles()
+}
+
 // Start implements driver.Driver: the file goes to the printer's storage over FTPS, then the printer is
 // told to print it.
 func (p *Printer) Start(ctx context.Context, job driver.Print) error {
@@ -203,10 +209,7 @@ func (p *Printer) Start(ctx context.Context, job driver.Print) error {
 		return err
 	}
 	task := strings.TrimSuffix(strings.TrimSuffix(job.Name, ".3mf"), ".gcode")
-	mapping := job.AmsMapping
-	if mapping == nil {
-		mapping = []int{}
-	}
+	mapping, mapping2 := mappings(job.AmsMapping, p.twoNozzles())
 	seq := p.nextSeq()
 	cmd := map[string]any{"print": map[string]any{
 		"sequence_id":    seq,
@@ -229,7 +232,7 @@ func (p *Printer) Start(ctx context.Context, job driver.Print) error {
 		"layer_inspect":  false,
 		"use_ams":        job.UseAms,
 		"ams_mapping":    mapping,
-		"ams_mapping2":   mapping2(mapping),
+		"ams_mapping2":   mapping2,
 	}}
 	answer, err := p.command(ctx, seq, cmd)
 	if err != nil {
@@ -335,23 +338,30 @@ func (p *Printer) upload(ctx context.Context, job driver.Print) (url, sum string
 	return "file:///sdcard/cache/" + name, sum, nil
 }
 
-// mapping2 is ams_mapping as the H2 and X2 series want it next to ams_mapping: per filament the AMS unit
-// and its tray; unused filaments as unit and tray 255.
-func mapping2(mapping []int) []map[string]int {
-	out := make([]map[string]int, 0, len(mapping))
-	for _, s := range mapping {
+// mappings is a print's slots (by filament, -1 for one it does not use) as the printer wants them:
+// ams_mapping, and next to it, for the H2 and X2 series, ams_mapping2: the AMS unit and its tray, 255 and 255
+// for an unused filament. On a printer with two nozzles ([two]) an external spool is a unit of its own (254 or
+// 255), and -1 in ams_mapping, as Bambu Studio sends it.
+func mappings(slots []int, two bool) ([]int, []map[string]int) {
+	first := make([]int, 0, len(slots))
+	second := make([]map[string]int, 0, len(slots))
+	for _, s := range slots {
+		unit, tray := s/4, s%4
 		switch {
 		case s < 0:
-			out = append(out, map[string]int{"ams_id": 255, "slot_id": 255})
+			unit, tray = 255, 255
+		case s >= ExternalSlot && two:
+			unit, tray = s, 0
+			s = -1
 		case s >= ExternalSlot:
-			out = append(out, map[string]int{"ams_id": 255, "slot_id": s - ExternalSlot})
+			unit, tray = secondExternalSlot, 0
 		case s >= 128:
-			out = append(out, map[string]int{"ams_id": s, "slot_id": 0})
-		default:
-			out = append(out, map[string]int{"ams_id": s / 4, "slot_id": s % 4})
+			unit, tray = s, 0
 		}
+		first = append(first, s)
+		second = append(second, map[string]int{"ams_id": unit, "slot_id": tray})
 	}
-	return out
+	return first, second
 }
 
 func (p *Printer) nextSeq() string { return strconv.FormatInt(p.seq.Add(1), 10) }

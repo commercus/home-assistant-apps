@@ -1,7 +1,7 @@
 # The Printstudio agent as a Home Assistant app. Its image is built from ../agent by
 # .github/workflows/ci.yaml and tagged with this version: raise it to release.
 name: Printstudio-agent
-version: "0.1.0"
+version: "0.2.0"
 slug: printstudio_agent
 description: Print betaalde bestellingen uit Printstudio automatisch op je 3D-printers.
 url: https://github.com/commercus/home-assistant-apps/tree/main/printstudio-agent

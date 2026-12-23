@@ -287,7 +287,7 @@ func (a *Agent) reports(d state.Data) []printstudio.PrinterReport {
 			Progress: s.Progress, RemainingMinutes: s.RemainingMinutes, Error: s.Error, Trays: []printstudio.Tray{},
 		}
 		for _, t := range s.Trays {
-			r.Trays = append(r.Trays, printstudio.Tray{Slot: t.Slot, Type: t.Type, Colour: t.Colour, Remaining: t.Remaining})
+			r.Trays = append(r.Trays, printstudio.Tray{Slot: t.Slot, Type: t.Type, Colour: t.Colour, Remaining: t.Remaining, Nozzle: t.Nozzle})
 		}
 		out = append(out, r)
 	}

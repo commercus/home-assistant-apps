@@ -32,9 +32,9 @@ func TestStatusAndTrays(t *testing.T) {
 	eventually(t, "the printer's state", func() bool { return p.Status().State == driver.Idle })
 	trays := p.Status().Trays
 	want := []driver.Tray{
-		{Slot: 0, Type: "PLA", Colour: "#FFFFFF", Remaining: ptr(80)},
-		{Slot: 1, Type: "PETG", Colour: "#FF5A1F"},
-		{Slot: 3, Type: "PLA", Colour: "#000000", Remaining: ptr(5)},
+		{Slot: 0, Type: "PLA", Colour: "#FFFFFF", Remaining: ptr(80), Nozzle: ptr(0)},
+		{Slot: 1, Type: "PETG", Colour: "#FF5A1F", Nozzle: ptr(0)},
+		{Slot: 3, Type: "PLA", Colour: "#000000", Remaining: ptr(5), Nozzle: ptr(0)},
 	}
 	if !reflect.DeepEqual(trays, want) {
 		t.Fatalf("trays = %+v, want %+v", trays, want)
@@ -198,10 +198,48 @@ func TestExternalSpools(t *testing.T) {
 	if len(trays) != 2 || trays[0].Slot != 254 || trays[1].Slot != 255 {
 		t.Fatalf("trays = %+v", trays)
 	}
-	if got := mapping2([]int{254, 128, 5}); !reflect.DeepEqual(got, []map[string]int{
-		{"ams_id": 255, "slot_id": 0}, {"ams_id": 128, "slot_id": 0}, {"ams_id": 1, "slot_id": 1},
-	}) {
-		t.Fatalf("mapping2 = %v", got)
+	if *trays[0].Nozzle != 1 || *trays[1].Nozzle != 0 {
+		t.Fatalf("nozzles = %d, %d", *trays[0].Nozzle, *trays[1].Nozzle)
+	}
+	for _, tc := range []struct {
+		two    bool
+		first  []int
+		second []map[string]int
+	}{
+		{true, []int{-1, -1, 128, 5, -1}, []map[string]int{
+			{"ams_id": 254, "slot_id": 0}, {"ams_id": 255, "slot_id": 0}, {"ams_id": 128, "slot_id": 0},
+			{"ams_id": 1, "slot_id": 1}, {"ams_id": 255, "slot_id": 255},
+		}},
+		{false, []int{254, 255, 128, 5, -1}, []map[string]int{
+			{"ams_id": 255, "slot_id": 0}, {"ams_id": 255, "slot_id": 0}, {"ams_id": 128, "slot_id": 0},
+			{"ams_id": 1, "slot_id": 1}, {"ams_id": 255, "slot_id": 255},
+		}},
+	} {
+		first, second := mappings([]int{254, 255, 128, 5, -1}, tc.two)
+		if !reflect.DeepEqual(first, tc.first) || !reflect.DeepEqual(second, tc.second) {
+			t.Fatalf("mappings, two nozzles %v = %v, %v", tc.two, first, second)
+		}
+	}
+}
+
+// An X2D as it reports itself: an AMS 2 Pro on the main nozzle (1), one spool on the auxiliary (0).
+func TestSpoolsSayWhichNozzleTheyFeed(t *testing.T) {
+	next, _, _ := parse([]byte(`{"print":{"ams":{"ams":[
+		{"id":"0","info":"10000103","tray":[{"id":"0","tray_type":"PLA","tray_color":"FFFFFFFF"}]},
+		{"id":"1","info":"10000E03","tray":[{"id":"0","tray_type":"PLA","tray_color":"00FF00FF"}]},
+		{"id":"2","info":"?","tray":[{"id":"0","tray_type":"PLA","tray_color":"0000FFFF"}]}]},
+		"vir_slot":[{"id":"254","tray_type":""},{"id":"255","tray_type":"PLA","tray_color":"000000FF"}]}}`))
+	var r report
+	r.merge(next)
+	trays := r.status().Trays
+	if len(trays) != 4 {
+		t.Fatalf("trays = %+v", trays)
+	}
+	if *trays[0].Nozzle != 1 || trays[1].Nozzle != nil || trays[2].Nozzle != nil {
+		t.Fatalf("AMS nozzles = %v, %v, %v", trays[0].Nozzle, trays[1].Nozzle, trays[2].Nozzle)
+	}
+	if trays[3].Slot != 255 || *trays[3].Nozzle != 0 {
+		t.Fatalf("external = %+v", trays[3])
 	}
 }
 

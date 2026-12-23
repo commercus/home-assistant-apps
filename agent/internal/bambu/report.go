@@ -9,8 +9,13 @@ import (
 	"github.com/commercus/home-assistant-apps/agent/internal/driver"
 )
 
-// ExternalSlot is the external spool's slot in ams_mapping.
+// ExternalSlot is the external spool's slot in ams_mapping. A printer with two nozzles has two holders:
+// 254 feeds nozzle 1 and 255 nozzle 0 (Bambu Studio's VIRTUAL_TRAY_DEPUTY_ID and VIRTUAL_TRAY_MAIN_ID).
 const ExternalSlot = 254
+
+// secondExternalSlot is the holder of nozzle 0 on a printer with two nozzles, and the only one on a
+// printer with one nozzle that reports its holder as `vir_slot`.
+const secondExternalSlot = 255
 
 // report is the part of a printer's `print` report the agent reads. The P1 and A1 series send only what
 // changed, so a report is merged into the last one: a field that is absent keeps its value.
@@ -34,7 +39,9 @@ type amsReport struct {
 }
 
 type amsUnit struct {
-	ID   string `json:"id"`
+	ID string `json:"id"`
+	// Info holds the unit's flags, in hexadecimal; bits 8 to 11 are the nozzle it feeds.
+	Info string `json:"info"`
 	Tray []tray `json:"tray"`
 }
 
@@ -138,6 +145,7 @@ func (r report) trays() []driver.Tray {
 					continue
 				}
 				if tr, ok := t.loaded(slot(unitID, trayID)); ok {
+					tr.Nozzle = unit.nozzle()
 					out = append(out, tr)
 				}
 			}
@@ -155,10 +163,38 @@ func (r report) trays() []driver.Tray {
 			id = ExternalSlot
 		}
 		if tr, ok := t.loaded(id); ok {
+			nozzle := 0
+			if id == ExternalSlot && r.twoNozzles() {
+				nozzle = 1
+			}
+			tr.Nozzle = &nozzle
 			out = append(out, tr)
 		}
 	}
 	return out
+}
+
+// twoNozzles says whether the printer has two nozzles: then it reports a spool holder for each, loaded or not.
+func (r report) twoNozzles() bool { return r.VirSlot != nil && len(*r.VirSlot) > 1 }
+
+// noNozzle is what a unit's flags say when it is bound to no nozzle.
+const noNozzle = 0xE
+
+// nozzle is the nozzle the unit feeds, by the printer's own number: 0 on a printer with one. Nil when the
+// printer does not say which.
+func (u amsUnit) nozzle() *int {
+	n := 0
+	if u.Info != "" {
+		flags, err := strconv.ParseUint(u.Info, 16, 64)
+		if err != nil {
+			return nil
+		}
+		n = int(flags >> 8 & 0xF)
+		if n == noNozzle {
+			return nil
+		}
+	}
+	return &n
 }
 
 // slot numbers a tray as ams_mapping does: unit × 4 + tray for an AMS or AMS 2 Pro (units 0–3); an AMS
