@@ -14,7 +14,11 @@ Instellingen › Netwerk, deze twee aan:
 
 - **LAN-only**;
 - **Developer Mode**. Zonder Developer Mode weigert recente firmware commando's van andere software
-  dan Bambu Studio.
+  dan Bambu Studio. De agent ziet de printer en zijn spoelen dan wel, maar kan geen print starten.
+
+Laat ook een **USB-stick** in de printer zitten (FAT32 of exFAT), of bij de A1, P1 en X1 een microSD-kaart.
+De agent zet het printbestand daarop. Bambu Studio gebruikt bij nieuwere printers het interne geheugen,
+maar dat is voor andere software niet bereikbaar.
 
 Onder Instellingen › Netwerk staan ook het IP-adres en de toegangscode van de printer. Het serienummer
 staat onder Instellingen › Apparaat.
@@ -45,7 +49,7 @@ Dezelfde agent draait ook los, met Docker:
 
 ```bash
 docker run -d --name printstudio-agent --network host -v printstudio-agent:/data \
-  ghcr.io/commercus/printstudio-agent:0.2.0
+  ghcr.io/commercus/printstudio-agent:0.2.1
 ```
 
 Zijn pagina staat dan op `http://127.0.0.1:8099`, alleen op die computer zelf. Wil je hem vanaf een

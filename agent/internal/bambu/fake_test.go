@@ -44,6 +44,8 @@ type fakePrinter struct {
 	ftpPort    int
 	// refuseRoot makes the FTPS server refuse files at its root, as some models do.
 	refuseRoot bool
+	// noDrive makes it refuse every file, as a printer without a USB drive does.
+	noDrive bool
 
 	mu       sync.Mutex
 	state    string
@@ -51,6 +53,8 @@ type fakePrinter struct {
 	commands []map[string]any
 	// ack is the result project_file is answered with; empty sends no answer.
 	ack string
+	// reason goes with it.
+	reason string
 }
 
 func newFakePrinter(t *testing.T, serial, accessCode string) *fakePrinter {
@@ -122,7 +126,7 @@ func (f *fakePrinter) onRequest(_ *mochi.Client, _ packets.Subscription, pk pack
 	switch cmd["command"] {
 	case "project_file":
 		if ack != "" {
-			f.report(map[string]any{"command": "project_file", "sequence_id": cmd["sequence_id"], "result": ack})
+			f.report(map[string]any{"command": "project_file", "sequence_id": cmd["sequence_id"], "result": ack, "reason": f.reason})
 		}
 		if ack == "success" {
 			f.set("PREPARE", cmd["subtask_name"].(string))
@@ -185,9 +189,6 @@ func (f *fakePrinter) file(name string) []byte {
 }
 
 func (f *fakePrinter) startFTP() {
-	if err := f.files.MkdirAll("/cache", 0o755); err != nil {
-		f.t.Fatal(err)
-	}
 	f.ftp = ftpserver.NewFtpServer(&ftpDriver{printer: f})
 	if err := f.ftp.Listen(); err != nil {
 		f.t.Fatal(err)
@@ -211,16 +212,20 @@ func (d *ftpDriver) AuthUser(_ ftpserver.ClientContext, user, pass string) (ftps
 	if user != "bblp" || pass != d.printer.accessCode {
 		return nil, errors.New("login incorrect")
 	}
-	return &storage{Fs: d.printer.files, refuseRoot: d.printer.refuseRoot}, nil
+	return &storage{Fs: d.printer.files, refuseRoot: d.printer.refuseRoot, noDrive: d.printer.noDrive}, nil
 }
 
 // storage refuses a file at the root when the printer does.
 type storage struct {
 	afero.Fs
 	refuseRoot bool
+	noDrive    bool
 }
 
 func (s *storage) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	if s.noDrive && flag&os.O_WRONLY != 0 {
+		return nil, ftpserver.ErrFileNameNotAllowed
+	}
 	if s.refuseRoot && flag&os.O_WRONLY != 0 && path.Dir(name) == "/" {
 		return nil, os.ErrPermission
 	}

@@ -1,5 +1,12 @@
 # Wijzigingen
 
+## 0.2.1
+
+- Zegt het duidelijk als de printer het printbestand niet kan opslaan omdat er geen USB-stick in zit, in
+  plaats van `553 "Could not create file."`.
+- Zegt het duidelijk als de printer opdrachten weigert omdat Developer Mode uit staat.
+- Werkt ook met een nieuwe, lege USB-stick bij printers die het bestand in de map `cache` willen.
+
 ## 0.2.0
 
 - Meldt per spoel welke nozzle hij voedt. Printstudio heeft dat nodig om in meer kleuren te printen op
