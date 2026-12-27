@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 0.3.0
+
+- Toont per printer of Developer Mode aan of uit staat, en meldt dat aan Printstudio. Niet elke printer
+  geeft het door: de P1-serie bijvoorbeeld niet. Dan staat er "onbekend".
+
 ## 0.2.1
 
 - Zegt het duidelijk als de printer het printbestand niet kan opslaan omdat er geen USB-stick in zit, in

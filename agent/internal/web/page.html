@@ -108,7 +108,8 @@
       <td><strong>{{.Name}}</strong><br><span class="muted">{{.Serial}} · {{.Host}}{{if .Model}} · {{.Model}}{{end}}</span></td>
       <td>{{stateText (print .State)}}{{if .Progress}} · {{.Progress}}%{{end}}{{if .RemainingMinutes}} · nog {{.RemainingMinutes}} min{{end}}
         {{if .Job}}<br><span class="muted">Printstudio-werk {{.Job}}</span>{{end}}
-        {{if .Error}}<br><span class="muted">{{.Error}}</span>{{end}}</td>
+        {{if .Error}}<br><span class="muted">{{.Error}}</span>{{end}}
+        {{if ne (print .State) "OFFLINE"}}<br><span class="muted">Developer Mode {{developerMode .DeveloperMode}}</span>{{end}}</td>
       <td>{{range .Trays}}<span class="tray" style="background: {{.Colour}}" title="{{.Type}} {{.Colour}}{{if .Remaining}} · {{.Remaining}}%{{end}}"></span>{{end}}</td>
       <td><form method="post" action="printers/remove" onsubmit="return confirm('Deze printer verwijderen?')">
         <input type="hidden" name="serial" value="{{.Serial}}"><button class="quiet">Verwijderen</button></form></td>

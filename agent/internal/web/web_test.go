@@ -83,7 +83,7 @@ func TestAddPrinterKeepsTheCodeOffThePage(t *testing.T) {
 		t.Fatalf("page: %s", page)
 	}
 	fragment := do(h, "GET", "/printers", "127.0.0.1", nil, nil).Body.String()
-	if !strings.Contains(fragment, "Print") || strings.Contains(fragment, "<html") {
+	if !strings.Contains(fragment, "Developer Mode onbekend") || strings.Contains(fragment, "<html") {
 		t.Fatalf("fragment: %s", fragment)
 	}
 

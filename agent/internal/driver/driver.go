@@ -42,6 +42,9 @@ type Status struct {
 	Error string
 	// Task is the name of the print it runs or ran last, as it was started.
 	Task string
+	// DeveloperMode is whether the printer takes a print from software other than its maker's; nil when it
+	// does not say.
+	DeveloperMode *bool
 }
 
 // Print is a sliced file to print.

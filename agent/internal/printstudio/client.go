@@ -37,6 +37,8 @@ type PrinterReport struct {
 	RemainingMinutes *int   `json:"remainingMinutes,omitempty"`
 	Trays            []Tray `json:"trays"`
 	Error            string `json:"error,omitempty"`
+	// DeveloperMode is whether the printer takes a print from the agent; absent when it does not say.
+	DeveloperMode *bool `json:"developerMode,omitempty"`
 }
 
 // JobEvent is what happened to a piece: STARTED, FINISHED, FAILED or CANCELLED.
