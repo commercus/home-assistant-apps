@@ -241,6 +241,17 @@ func TestPairing(t *testing.T) {
 	if p.Serial != serial || p.Model != "N6" || p.State != "IDLE" || p.Driver != "bambu" || len(p.Trays) != 1 {
 		t.Fatalf("printer = %+v", p)
 	}
+	if p.DeveloperMode != nil {
+		t.Fatal("says of Developer Mode what the printer does not")
+	}
+	off := false
+	s.drv.mu.Lock()
+	s.drv.status.DeveloperMode = &off
+	s.drv.mu.Unlock()
+	s.sync(t)
+	if on := s.studio.last().Printers[0].DeveloperMode; on == nil || *on {
+		t.Fatalf("Developer Mode = %v", on)
+	}
 }
 
 func TestPrintFromStartToFinish(t *testing.T) {

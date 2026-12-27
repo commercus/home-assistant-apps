@@ -55,6 +55,8 @@ type fakePrinter struct {
 	ack string
 	// reason goes with it.
 	reason string
+	// fun is the printer's flags; nil sends none, as a P1 does.
+	fun any
 }
 
 func newFakePrinter(t *testing.T, serial, accessCode string) *fakePrinter {
@@ -152,7 +154,7 @@ func (f *fakePrinter) set(state, task string) {
 func (f *fakePrinter) full() map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return map[string]any{
+	full := map[string]any{
 		"command": "push_status", "gcode_state": f.state, "subtask_name": f.task,
 		"mc_percent": 0, "mc_remaining_time": 0, "print_error": 0,
 		"ams": map[string]any{"ams": []any{
@@ -165,6 +167,10 @@ func (f *fakePrinter) full() map[string]any {
 		}},
 		"vt_tray": map[string]any{"id": "254", "tray_type": "", "tray_color": "00000000"},
 	}
+	if f.fun != nil {
+		full["fun"] = f.fun
+	}
+	return full
 }
 
 func (f *fakePrinter) report(print map[string]any) {

@@ -28,10 +28,38 @@ type report struct {
 	Ams           *amsReport `json:"ams"`
 	VtTray        *tray      `json:"vt_tray"`
 	VirSlot       *[]tray    `json:"vir_slot"`
+	Fun           fun        `json:"fun"`
 	Command       string     `json:"command"`
 	Result        string     `json:"result"`
 	Reason        string     `json:"reason"`
 	SequenceID    string     `json:"sequence_id"`
+}
+
+// fun is the printer's flags of what it can do, in hexadecimal text. The P1 series does not send them.
+type fun string
+
+// UnmarshalJSON takes anything but text as absent: an unexpected value must not cost the rest of the report.
+func (f *fun) UnmarshalJSON(raw []byte) error {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		*f = fun(s)
+	}
+	return nil
+}
+
+// signatureRequired is the flag of a printer that takes only commands signed by Bambu's own software. It is not
+// documented by Bambu: ha-bambulab reads it so (MQTT_SIGNATURE_REQUIRED), and on a P2S and an H2C it is the one
+// flag that Developer Mode changes.
+const signatureRequired = 1 << 29
+
+// developerMode is whether Developer Mode is on: nil when the printer does not say.
+func (f fun) developerMode() *bool {
+	flags, err := strconv.ParseUint(string(f), 16, 64)
+	if err != nil {
+		return nil
+	}
+	on := flags&signatureRequired == 0
+	return &on
 }
 
 type amsReport struct {
@@ -78,6 +106,9 @@ func (r *report) merge(next report) {
 	if next.VirSlot != nil {
 		r.VirSlot = next.VirSlot
 	}
+	if next.Fun != "" {
+		r.Fun = next.Fun
+	}
 }
 
 // parse reads a message on the report topic; ok is false for one without a `print` part.
@@ -96,7 +127,7 @@ func parse(payload []byte) (report, bool, error) {
 
 // status is a merged report in Printstudio's words.
 func (r report) status() driver.Status {
-	s := driver.Status{State: state(r.GcodeState), Trays: r.trays()}
+	s := driver.Status{State: state(r.GcodeState), Trays: r.trays(), DeveloperMode: r.Fun.developerMode()}
 	if s.State == driver.Printing || s.State == driver.Paused || s.State == driver.Preparing {
 		s.Progress = r.Percent
 		s.RemainingMinutes = r.RemainingTime

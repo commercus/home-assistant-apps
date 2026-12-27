@@ -31,6 +31,16 @@ var page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 		return time.Since(t).Round(time.Second).String() + " geleden"
 	},
 	"stateText": func(s string) string { return stateText[s] },
+	"developerMode": func(on *bool) string {
+		switch {
+		case on == nil:
+			return "onbekend"
+		case *on:
+			return "aan"
+		default:
+			return "uit"
+		}
+	},
 }).ParseFS(files, "page.html"))
 
 var stateText = map[string]string{

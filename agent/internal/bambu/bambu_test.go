@@ -143,6 +143,39 @@ func TestStartWithoutDeveloperMode(t *testing.T) {
 	}
 }
 
+func TestSaysWhetherDeveloperModeIsOn(t *testing.T) {
+	// The H2C's flags with Developer Mode on and off, and ha-bambulab's sample of each.
+	for flags, want := range map[string]*bool{
+		"14027FF18FFF9CB7": ptr(true), "14027FF1AFFF9CB7": ptr(false),
+		"3EC18FFF9CFF": ptr(true), "3EC1AFFF9CFF": ptr(false),
+		"": nil, "niets": nil,
+	} {
+		if got := fun(flags).developerMode(); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v", flags, got)
+		}
+	}
+
+	printer := newFakePrinter(t, "20P90A000000007", "12345678")
+	printer.fun = "3EC1AFFF9CFF"
+	p := Connect(printer.config())
+	defer p.Close()
+	eventually(t, "Developer Mode off", func() bool { on := p.Status().DeveloperMode; return on != nil && !*on })
+	printer.set("IDLE", "")
+	printer.report(map[string]any{"command": "push_status", "fun": "3EC18FFF9CFF"})
+	eventually(t, "Developer Mode on", func() bool { on := p.Status().DeveloperMode; return on != nil && *on })
+	// Whatever a printer puts there, the rest of its report counts.
+	printer.report(map[string]any{"command": "push_status", "fun": 12, "gcode_state": "RUNNING"})
+	eventually(t, "the state", func() bool { return p.Status().State == driver.Printing })
+	if on := p.Status().DeveloperMode; on == nil || !*on {
+		t.Errorf("Developer Mode = %v after an unreadable value", on)
+	}
+	printer.stopBroker()
+	eventually(t, "offline", func() bool { return p.Status().State == driver.Offline })
+	if p.Status().DeveloperMode != nil {
+		t.Error("an unreachable printer says nothing")
+	}
+}
+
 func TestRefusedPrint(t *testing.T) {
 	fake := newFakePrinter(t, "01P00A000000004", "12345678")
 	fake.ack = "fail"
@@ -286,4 +319,4 @@ func TestAnnouncement(t *testing.T) {
 	}
 }
 
-func ptr(i int) *int { return &i }
+func ptr[T any](v T) *T { return &v }
